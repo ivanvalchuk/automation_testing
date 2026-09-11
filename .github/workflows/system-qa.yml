@@ -1,0 +1,56 @@
+name: System QA
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  system-tests:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Start test environment
+        run: docker compose up --build -d
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install test dependencies
+        run: pip install -r tests/requirements.txt
+
+      - name: Wait for edge devices
+        run: |
+          python - <<'PY'
+          import time
+          import requests
+
+          urls = ["http://localhost:8001/health", "http://localhost:8002/health"]
+          deadline = time.time() + 60
+
+          while time.time() < deadline:
+              try:
+                  if all(requests.get(url, timeout=2).ok for url in urls):
+                      print("Edge devices are ready")
+                      break
+              except requests.RequestException:
+                  pass
+              time.sleep(2)
+          else:
+              raise SystemExit("Edge devices did not become ready")
+          PY
+
+      - name: Run system tests
+        run: pytest -v tests
+
+      - name: Collect container logs
+        if: always()
+        run: docker compose logs
+
+      - name: Stop environment
+        if: always()
+        run: docker compose down -v
