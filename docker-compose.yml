@@ -1,12 +1,49 @@
 services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: qa
+      POSTGRES_PASSWORD: qa
+      POSTGRES_DB: telemetry
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U qa -d telemetry"]
+      interval: 2s
+      timeout: 3s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      timeout: 3s
+      retries: 10
+
   edge-device-01:
     build: ./device
     container_name: edge-device-01
     ports:
       - "8001:8000"
+    environment:
+      DEVICE_ID: edge-device-01
+      DEVICE_VERSION: 1.0.0
 
   edge-device-02:
     build: ./device
     container_name: edge-device-02
     ports:
       - "8002:8000"
+    environment:
+      DEVICE_ID: edge-device-02
+      DEVICE_VERSION: 1.0.0
+
+  telemetry-api:
+    image: nginx:1.27-alpine
+    container_name: telemetry-api
+    ports:
+      - "8080:80"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
